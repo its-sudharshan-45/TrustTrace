@@ -12,6 +12,7 @@ from app.services.anomaly_job_service import get_anomaly_summary_for_documents
 from app.services.forensic_job_service import get_forensics_summary_for_documents
 from app.services.metadata_job_service import get_metadata_summary_for_documents
 from app.services.ocr_job_service import get_ocr_summary_for_documents
+from app.services.report_job_service import get_report_summary_for_documents
 from app.services.storage_service import (
     build_storage_path,
     create_signed_url,
@@ -34,6 +35,9 @@ def _row_to_document(
     final_score: float | None = None,
     risk_level: str | None = None,
     verdict: str | None = None,
+    report_status: str = "not_generated",
+    report_id: str | None = None,
+    pdf_url: str | None = None,
 ) -> DocumentResponse:
     return DocumentResponse(
         id=row["id"],
@@ -57,6 +61,9 @@ def _row_to_document(
         final_score=final_score,
         risk_level=risk_level,
         verdict=verdict,
+        report_status=report_status,
+        report_id=report_id,
+        pdf_url=pdf_url,
     )
 
 
@@ -186,6 +193,7 @@ def list_documents(user_id: str) -> DocumentListResponse:
     forensics_summaries = get_forensics_summary_for_documents(doc_ids)
     anomaly_summaries = get_anomaly_summary_for_documents(doc_ids)
     authenticity_summaries = get_authenticity_summary_for_documents(doc_ids)
+    report_summaries = get_report_summary_for_documents(doc_ids)
 
     documents = []
     for row in rows:
@@ -196,6 +204,7 @@ def list_documents(user_id: str) -> DocumentListResponse:
                 signed_url = create_signed_url(storage_path)
             except Exception:
                 pass
+        rpt = report_summaries.get(row["id"], {})
         documents.append(
             _row_to_document(
                 row,
@@ -219,6 +228,9 @@ def list_documents(user_id: str) -> DocumentListResponse:
                 authenticity_summaries.get(row["id"], {}).get("final_score"),
                 authenticity_summaries.get(row["id"], {}).get("risk_level"),
                 authenticity_summaries.get(row["id"], {}).get("verdict"),
+                rpt.get("report_status", "not_generated"),
+                rpt.get("report_id"),
+                rpt.get("pdf_url"),
             )
         )
 
@@ -255,6 +267,8 @@ def get_document(user_id: str, document_id: str) -> DocumentResponse:
     anomaly = anomaly_summaries.get(document_id, {})
     authenticity_summaries = get_authenticity_summary_for_documents([document_id])
     auth = authenticity_summaries.get(document_id, {})
+    report_summaries = get_report_summary_for_documents([document_id])
+    rpt = report_summaries.get(document_id, {})
     return _row_to_document(
         row,
         signed_url,
@@ -268,6 +282,9 @@ def get_document(user_id: str, document_id: str) -> DocumentResponse:
         final_score=auth.get("final_score"),
         risk_level=auth.get("risk_level"),
         verdict=auth.get("verdict"),
+        report_status=rpt.get("report_status", "not_generated"),
+        report_id=rpt.get("report_id"),
+        pdf_url=rpt.get("pdf_url"),
     )
 
 
