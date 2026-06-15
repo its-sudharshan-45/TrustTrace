@@ -1,0 +1,400 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { ExternalLink, Eye, ScanText, Trash2, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import {
+  deleteDocument,
+  processOcr,
+  type Document,
+  type AnomalyStatus,
+  type ForensicsStatus,
+  type MetadataStatus,
+  type RiskLevel,
+  type SeverityLevel,
+} from "@/lib/api";
+import { formatDate, formatFileSize } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+interface DocumentsTableProps {
+  documents: Document[];
+  onRefresh: () => void;
+}
+
+const statusVariant: Record<
+  Document["status"],
+  "info" | "warning" | "success" | "destructive"
+> = {
+  uploaded: "info",
+  processing: "warning",
+  completed: "success",
+  failed: "destructive",
+};
+
+const statusLabel: Record<Document["status"], string> = {
+  uploaded: "Uploaded",
+  processing: "Processing",
+  completed: "Completed",
+  failed: "Failed",
+};
+
+const metadataStatusVariant: Record<
+  MetadataStatus,
+  "secondary" | "warning" | "success" | "destructive"
+> = {
+  not_extracted: "secondary",
+  processing: "warning",
+  completed: "success",
+  failed: "destructive",
+};
+
+const metadataStatusLabel: Record<MetadataStatus, string> = {
+  not_extracted: "Not Extracted",
+  processing: "Processing",
+  completed: "Completed",
+  failed: "Failed",
+};
+
+const forensicsStatusVariant: Record<
+  ForensicsStatus,
+  "secondary" | "warning" | "success" | "destructive"
+> = {
+  not_run: "secondary",
+  processing: "warning",
+  completed: "success",
+  failed: "destructive",
+};
+
+const forensicsStatusLabel: Record<ForensicsStatus, string> = {
+  not_run: "Not Run",
+  processing: "Processing",
+  completed: "Completed",
+  failed: "Failed",
+};
+
+const anomalyStatusVariant: Record<
+  AnomalyStatus,
+  "secondary" | "warning" | "success" | "destructive"
+> = {
+  not_run: "secondary",
+  processing: "warning",
+  completed: "success",
+  failed: "destructive",
+};
+
+const anomalyStatusLabel: Record<AnomalyStatus, string> = {
+  not_run: "Not Run",
+  processing: "Processing",
+  completed: "Completed",
+  failed: "Failed",
+};
+
+const severityVariant: Record<
+  SeverityLevel,
+  "secondary" | "warning" | "destructive" | "info"
+> = {
+  low: "secondary",
+  medium: "warning",
+  high: "destructive",
+  critical: "destructive",
+};
+
+const severityLabel: Record<SeverityLevel, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  critical: "Critical",
+};
+
+const riskVariant: Record<
+  RiskLevel,
+  "success" | "info" | "warning" | "destructive"
+> = {
+  "Very Low Risk": "success",
+  "Low Risk": "success",
+  "Medium Risk": "warning",
+  "High Risk": "destructive",
+  "Critical Risk": "destructive",
+};
+
+function scoreColor(score: number | null | undefined): string {
+  if (score == null) return "text-muted-foreground";
+  if (score >= 80) return "text-emerald-600 dark:text-emerald-400";
+  if (score >= 60) return "text-amber-600 dark:text-amber-400";
+  return "text-destructive";
+}
+
+export function DocumentsTable({ documents, onRefresh }: DocumentsTableProps) {
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [processingId, setProcessingId] = useState<string | null>(null);
+
+  const handleDelete = async () => {
+    if (!deleteId) return;
+    setDeleting(true);
+    try {
+      await deleteDocument(deleteId);
+      toast.success("Document deleted successfully");
+      setDeleteId(null);
+      onRefresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Delete failed");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleProcessOcr = async (docId: string) => {
+    setProcessingId(docId);
+    try {
+      await processOcr(docId);
+      toast.success("OCR processing started");
+      onRefresh();
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to start OCR"
+      );
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  if (documents.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/50 py-16 text-center">
+        <p className="text-lg font-medium text-muted-foreground">No documents yet</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Upload your first document to get started
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="overflow-x-auto rounded-xl border border-border/50">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Document Name</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>Upload Date</TableHead>
+              <TableHead>File Size</TableHead>
+              <TableHead>OCR Status</TableHead>
+              <TableHead>Metadata Status</TableHead>
+              <TableHead>Forensics Status</TableHead>
+              <TableHead>Suspicious Regions</TableHead>
+              <TableHead>Anomaly Status</TableHead>
+              <TableHead>Anomaly Count</TableHead>
+              <TableHead>Severity</TableHead>
+              <TableHead>Auth Score</TableHead>
+              <TableHead>Risk Level</TableHead>
+              <TableHead>Verdict</TableHead>
+              <TableHead>Pages</TableHead>
+              <TableHead>OCR Confidence</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {documents.map((doc) => (
+              <TableRow key={doc.id}>
+                <TableCell className="font-medium">
+                  <Link
+                    href={`/documents/${doc.id}`}
+                    className="hover:text-primary hover:underline"
+                  >
+                    {doc.file_name}
+                  </Link>
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {doc.file_type.split("/").pop()?.toUpperCase()}
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {formatDate(doc.upload_date)}
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {formatFileSize(doc.file_size)}
+                </TableCell>
+                <TableCell>
+                  <Badge variant={statusVariant[doc.status]}>
+                    {statusLabel[doc.status]}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge
+                    variant={
+                      metadataStatusVariant[
+                        doc.metadata_status ?? "not_extracted"
+                      ]
+                    }
+                  >
+                    {
+                      metadataStatusLabel[
+                        doc.metadata_status ?? "not_extracted"
+                      ]
+                    }
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge
+                    variant={
+                      forensicsStatusVariant[
+                        doc.forensics_status ?? "not_run"
+                      ]
+                    }
+                  >
+                    {
+                      forensicsStatusLabel[
+                        doc.forensics_status ?? "not_run"
+                      ]
+                    }
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {doc.suspicious_region_count ?? "—"}
+                </TableCell>
+                <TableCell>
+                  <Badge
+                    variant={
+                      anomalyStatusVariant[doc.anomaly_status ?? "not_run"]
+                    }
+                  >
+                    {anomalyStatusLabel[doc.anomaly_status ?? "not_run"]}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {doc.anomaly_count ?? "—"}
+                </TableCell>
+                <TableCell>
+                  {doc.severity_level ? (
+                    <Badge variant={severityVariant[doc.severity_level]}>
+                      {severityLabel[doc.severity_level]}
+                    </Badge>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <span className={`font-semibold ${scoreColor(doc.final_score)}`}>
+                    {doc.final_score != null
+                      ? `${Math.round(doc.final_score)}/100`
+                      : "—"}
+                  </span>
+                </TableCell>
+                <TableCell>
+                  {doc.risk_level && doc.risk_level in riskVariant ? (
+                    <Badge variant={riskVariant[doc.risk_level as RiskLevel]}>
+                      {doc.risk_level}
+                    </Badge>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </TableCell>
+                <TableCell className="max-w-[140px] truncate text-sm">
+                  {doc.verdict ?? "—"}
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {doc.ocr_page_count ?? "—"}
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {doc.ocr_confidence != null
+                    ? `${(doc.ocr_confidence * 100).toFixed(1)}%`
+                    : "—"}
+                </TableCell>
+                <TableCell className="text-right">
+                  <div className="flex justify-end gap-1">
+                    {(doc.status === "uploaded" || doc.status === "failed") && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Process OCR"
+                        disabled={processingId === doc.id}
+                        onClick={() => handleProcessOcr(doc.id)}
+                      >
+                        {processingId === doc.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <ScanText className="h-4 w-4" />
+                        )}
+                      </Button>
+                    )}
+                    <Button variant="ghost" size="icon" asChild title="Details">
+                      <Link href={`/documents/${doc.id}`}>
+                        <Eye className="h-4 w-4" />
+                      </Link>
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      asChild
+                      disabled={!doc.storage_url}
+                    >
+                      <a
+                        href={doc.storage_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="View document"
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                      </a>
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setDeleteId(doc.id)}
+                      title="Delete document"
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <Dialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete document</DialogTitle>
+            <DialogDescription>
+              This action cannot be undone. The document will be permanently
+              removed from storage.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteId(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDelete}
+              disabled={deleting}
+            >
+              {deleting ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

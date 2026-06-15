@@ -1,0 +1,81 @@
+{
+  "suspicious_producers": [
+    {
+      "pattern": "photoshop",
+      "risk_score": 0.85,
+      "severity": "high",
+      "reason": "Document produced with Adobe Photoshop, which may indicate image-based editing"
+    },
+    {
+      "pattern": "gimp",
+      "risk_score": 0.75,
+      "severity": "high",
+      "reason": "Document produced with GIMP image editor"
+    },
+    {
+      "pattern": "canva",
+      "risk_score": 0.7,
+      "severity": "medium",
+      "reason": "Document produced with Canva online design tool"
+    },
+    {
+      "pattern": "ilovepdf",
+      "risk_score": 0.65,
+      "severity": "medium",
+      "reason": "Document processed with iLovePDF online editor"
+    },
+    {
+      "pattern": "smallpdf",
+      "risk_score": 0.65,
+      "severity": "medium",
+      "reason": "Document processed with Smallpdf online editor"
+    },
+    {
+      "pattern": "sejda",
+      "risk_score": 0.6,
+      "severity": "medium",
+      "reason": "Document processed with Sejda online PDF editor"
+    },
+    {
+      "pattern": "pdfescape",
+      "risk_score": 0.6,
+      "severity": "medium",
+      "reason": "Document processed with PDFescape online editor"
+    },
+    {
+      "pattern": "foxit",
+      "risk_score": 0.4,
+      "severity": "low",
+      "reason": "Document produced with Foxit PDF editor"
+    },
+    {
+      "pattern": "microsoft word",
+      "risk_score": 0.15,
+      "severity": "low",
+      "reason": "Document produced with Microsoft Word (common office generator)"
+    },
+    {
+      "pattern": "libreoffice",
+      "risk_score": 0.2,
+      "severity": "low",
+      "reason": "Document produced with LibreOffice"
+    }
+  ],
+  "unknown_producer": {
+    "risk_score": 0.35,
+    "severity": "medium",
+    "reason": "PDF producer is unknown or not recognized"
+  },
+  "trusted_producers": [
+    "adobe pdf library",
+    "adobe acrobat",
+    "microsoft print to pdf",
+    "cairo",
+    "quartz pdfcontext",
+    "skia/pdf",
+    "wkhtmltopdf",
+    "prince",
+    "latex",
+    "pdflatex"
+  ]
+}

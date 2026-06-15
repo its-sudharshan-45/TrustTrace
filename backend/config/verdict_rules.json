@@ -1,0 +1,51 @@
+{
+  "risk_levels": [
+    { "min_score": 90, "max_score": 100, "risk_level": "Very Low Risk" },
+    { "min_score": 80, "max_score": 89, "risk_level": "Low Risk" },
+    { "min_score": 60, "max_score": 79, "risk_level": "Medium Risk" },
+    { "min_score": 40, "max_score": 59, "risk_level": "High Risk" },
+    { "min_score": 0, "max_score": 39, "risk_level": "Critical Risk" }
+  ],
+  "verdict_rules": [
+    {
+      "min_score": 90,
+      "max_score": 100,
+      "verdict": "Very Likely Authentic",
+      "requires_no_critical_anomalies": true
+    },
+    {
+      "min_score": 80,
+      "max_score": 89,
+      "verdict": "Likely Authentic"
+    },
+    {
+      "min_score": 60,
+      "max_score": 79,
+      "verdict": "Requires Manual Review"
+    },
+    {
+      "min_score": 40,
+      "max_score": 59,
+      "verdict": "Suspicious"
+    },
+    {
+      "min_score": 0,
+      "max_score": 39,
+      "verdict": "Highly Suspicious"
+    }
+  ],
+  "overrides": [
+    {
+      "condition": "has_critical_anomaly",
+      "max_verdict_score": 59,
+      "verdict": "Highly Suspicious",
+      "risk_level": "Critical Risk"
+    },
+    {
+      "condition": "has_high_anomaly_count",
+      "threshold": 10,
+      "max_verdict_score": 69,
+      "verdict": "Suspicious"
+    }
+  ]
+}

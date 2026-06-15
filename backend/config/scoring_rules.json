@@ -1,0 +1,33 @@
+{
+  "ocr_weight": 20,
+  "metadata_weight": 25,
+  "forensic_weight": 35,
+  "anomaly_weight": 20,
+  "ocr": {
+    "confidence_weight": 0.6,
+    "completeness_weight": 0.25,
+    "consistency_weight": 0.15,
+    "min_confidence_threshold": 0.5
+  },
+  "metadata": {
+    "completeness_weight": 0.4,
+    "timestamp_weight": 0.35,
+    "producer_weight": 0.25
+  },
+  "forensic": {
+    "ela_weight": 0.3,
+    "noise_weight": 0.25,
+    "compression_weight": 0.25,
+    "quality_weight": 0.2
+  },
+  "anomaly": {
+    "base_weight": 0.5,
+    "count_penalty_per_anomaly": 2,
+    "severity_penalties": {
+      "low": 1,
+      "medium": 3,
+      "high": 6,
+      "critical": 12
+    }
+  }
+}

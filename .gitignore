@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Environment
+.env*
+!.env.example
+
+# Next.js
+frontend/.next/
+frontend/out/
+
+# Python / Testing Caches
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE & Linters
+.vscode/
+.idea/
+*.swp
+*.swo
+.eslintcache
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Certificates and Keys
+*.pem
+*.key
+*.crt
+*.pfx
+*.p12
+*.cer
+
+# OCR temp files
+backend/tmp/
+backend/tessdata/*.traineddata
