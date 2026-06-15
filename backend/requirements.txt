@@ -17,3 +17,6 @@ numpy>=1.26.0
 # Metadata extraction
 pypdf>=5.1.0
 ExifRead>=3.0.0
+
+# Report generation
+reportlab>=4.2.0
