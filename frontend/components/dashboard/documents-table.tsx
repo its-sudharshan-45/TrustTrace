@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Eye, ScanText, Trash2, Loader2 } from "lucide-react";
+import { Download, ExternalLink, Eye, FileText, Loader2, ScanText, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   deleteDocument,
@@ -11,6 +11,7 @@ import {
   type AnomalyStatus,
   type ForensicsStatus,
   type MetadataStatus,
+  type ReportStatus,
   type RiskLevel,
   type SeverityLevel,
 } from "@/lib/api";
@@ -135,6 +136,25 @@ const riskVariant: Record<
   "Critical Risk": "destructive",
 };
 
+const reportStatusVariant: Record<
+  ReportStatus,
+  "secondary" | "warning" | "success" | "destructive" | "info"
+> = {
+  not_generated: "secondary",
+  pending: "warning",
+  generating: "warning",
+  completed: "success",
+  failed: "destructive",
+};
+
+const reportStatusLabel: Record<ReportStatus, string> = {
+  not_generated: "Not Generated",
+  pending: "Pending",
+  generating: "Generating...",
+  completed: "Ready",
+  failed: "Failed",
+};
+
 function scoreColor(score: number | null | undefined): string {
   if (score == null) return "text-muted-foreground";
   if (score >= 80) return "text-emerald-600 dark:text-emerald-400";
@@ -210,6 +230,7 @@ export function DocumentsTable({ documents, onRefresh }: DocumentsTableProps) {
               <TableHead>Verdict</TableHead>
               <TableHead>Pages</TableHead>
               <TableHead>OCR Confidence</TableHead>
+              <TableHead>Report</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -318,6 +339,37 @@ export function DocumentsTable({ documents, onRefresh }: DocumentsTableProps) {
                   {doc.ocr_confidence != null
                     ? `${(doc.ocr_confidence * 100).toFixed(1)}%`
                     : "—"}
+                </TableCell>
+                {/* ── Report column ─────────────────────────────── */}
+                <TableCell>
+                  {doc.report_status === "completed" && doc.pdf_url ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      asChild
+                      className="gap-1.5 text-xs"
+                    >
+                      <a
+                        href={doc.pdf_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Download report ${doc.report_id ?? ""}`}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        PDF
+                      </a>
+                    </Button>
+                  ) : doc.report_status === "generating" ||
+                    doc.report_status === "pending" ? (
+                    <Badge variant={reportStatusVariant["generating"]}>
+                      <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                      Generating
+                    </Badge>
+                  ) : doc.report_status === "failed" ? (
+                    <Badge variant="destructive">Failed</Badge>
+                  ) : (
+                    <span className="text-muted-foreground text-xs">—</span>
+                  )}
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1">
