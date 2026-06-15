@@ -25,6 +25,11 @@ from app.schemas.forensic_api import (
     RunForensicsResponse,
 )
 from app.schemas.ocr_api import OcrResultResponse, OcrStatusResponse, ProcessOcrResponse
+from app.schemas.report_api import (
+    GenerateReportResponse,
+    ReportResponse,
+    ReportStatusResponse,
+)
 from app.services.document_service import (
     delete_document,
     get_document,
@@ -60,6 +65,12 @@ from app.services.ocr_job_service import (
     get_ocr_results,
     get_ocr_status,
     run_ocr_job,
+)
+from app.services.report_job_service import (
+    create_report_job,
+    get_report,
+    get_report_status,
+    run_report_job,
 )
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -222,6 +233,37 @@ def get_document_authenticity_status(
     user_id: Annotated[str, Depends(get_current_user)],
 ) -> AuthenticityStatusResponse:
     return get_authenticity_status(document_id, user_id)
+
+
+@router.post(
+    "/{document_id}/generate-report",
+    response_model=GenerateReportResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def generate_report_endpoint(
+    document_id: str,
+    background_tasks: BackgroundTasks,
+    user_id: Annotated[str, Depends(get_current_user)],
+) -> GenerateReportResponse:
+    job = create_report_job(document_id, user_id)
+    background_tasks.add_task(run_report_job, job.job_id, document_id, user_id)
+    return job
+
+
+@router.get("/{document_id}/report-status", response_model=ReportStatusResponse)
+def get_document_report_status(
+    document_id: str,
+    user_id: Annotated[str, Depends(get_current_user)],
+) -> ReportStatusResponse:
+    return get_report_status(document_id, user_id)
+
+
+@router.get("/{document_id}/report", response_model=ReportResponse)
+def get_document_report(
+    document_id: str,
+    user_id: Annotated[str, Depends(get_current_user)],
+) -> ReportResponse:
+    return get_report(document_id, user_id)
 
 
 @router.get("/{document_id}", response_model=DocumentResponse)
