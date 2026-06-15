@@ -78,7 +78,9 @@ export default function DashboardPage() {
       d.metadata_status === "processing" ||
       d.forensics_status === "processing" ||
       d.anomaly_status === "processing" ||
-      d.authenticity_status === "processing"
+      d.authenticity_status === "processing" ||
+      d.report_status === "generating" ||
+      d.report_status === "pending"
   );
 
   useEffect(() => {
