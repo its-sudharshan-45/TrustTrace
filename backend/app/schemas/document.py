@@ -9,6 +9,7 @@ MetadataStatus = Literal["not_extracted", "processing", "completed", "failed"]
 ForensicsStatus = Literal["not_run", "processing", "completed", "failed"]
 AnomalyStatus = Literal["not_run", "processing", "completed", "failed"]
 AuthenticityStatus = Literal["not_calculated", "processing", "completed", "failed"]
+ReportStatus = Literal["not_generated", "pending", "generating", "completed", "failed"]
 SeverityLevel = Literal["low", "medium", "high", "critical"]
 RiskLevel = Literal[
     "Very Low Risk",
@@ -41,6 +42,9 @@ class DocumentResponse(BaseModel):
     final_score: float | None = None
     risk_level: RiskLevel | None = None
     verdict: str | None = None
+    report_status: ReportStatus | None = "not_generated"
+    report_id: str | None = None
+    pdf_url: str | None = None
 
 
 class DocumentListResponse(BaseModel):
