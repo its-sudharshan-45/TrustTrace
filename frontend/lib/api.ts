@@ -24,6 +24,12 @@ export type AuthenticityStatus =
   | "processing"
   | "completed"
   | "failed";
+export type ReportStatus =
+  | "not_generated"
+  | "pending"
+  | "generating"
+  | "completed"
+  | "failed";
 export type RiskLevel =
   | "Very Low Risk"
   | "Low Risk"
@@ -54,6 +60,9 @@ export interface Document {
   final_score?: number | null;
   risk_level?: RiskLevel | null;
   verdict?: string | null;
+  report_status?: ReportStatus | null;
+  report_id?: string | null;
+  pdf_url?: string | null;
 }
 
 export interface OcrStatus {
@@ -203,6 +212,32 @@ export interface AuthenticityResult {
 export interface CalculateAuthenticityResponse {
   job_id: string;
   status: AuthenticityStatus;
+}
+
+export interface GenerateReportResponse {
+  job_id: string;
+  report_id: string;
+  status: ReportStatus;
+}
+
+export interface ReportStatusResponse {
+  status: ReportStatus;
+  report_id: string | null;
+  job_id: string | null;
+  error_message: string | null;
+}
+
+export interface ReportResponse {
+  id: string;
+  report_id: string;
+  document_id: string;
+  status: ReportStatus;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  report_json: Record<string, any>;
+  pdf_url: string | null;
+  created_at: string;
+  completed_at: string | null;
+  error_message: string | null;
 }
 
 export interface DocumentStats {
@@ -527,6 +562,57 @@ export async function fetchAuthenticity(
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: "Request failed" }));
     throw new Error(error.detail || "Failed to fetch authenticity results");
+  }
+
+  return res.json();
+}
+
+export async function generateReport(
+  documentId: string
+): Promise<GenerateReportResponse> {
+  const headers = await getAuthHeaders();
+  const res = await fetchWithTimeout(
+    `${API_URL}/documents/${documentId}/generate-report`,
+    { method: "POST", headers }
+  );
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: "Request failed" }));
+    throw new Error(error.detail || "Failed to generate report");
+  }
+
+  return res.json();
+}
+
+export async function fetchReportStatus(
+  documentId: string
+): Promise<ReportStatusResponse> {
+  const headers = await getAuthHeaders();
+  const res = await fetchWithTimeout(
+    `${API_URL}/documents/${documentId}/report-status`,
+    { headers }
+  );
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: "Request failed" }));
+    throw new Error(error.detail || "Failed to fetch report status");
+  }
+
+  return res.json();
+}
+
+export async function fetchReport(
+  documentId: string
+): Promise<ReportResponse> {
+  const headers = await getAuthHeaders();
+  const res = await fetchWithTimeout(
+    `${API_URL}/documents/${documentId}/report`,
+    { headers }
+  );
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: "Request failed" }));
+    throw new Error(error.detail || "Failed to fetch report");
   }
 
   return res.json();
