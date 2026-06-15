@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  CheckCircle2,
+  Download,
   ExternalLink,
   FileSearch,
   FileText,
@@ -13,6 +15,8 @@ import {
   ScanText,
   ShieldAlert,
   ShieldCheck,
+  ClipboardList,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -29,6 +33,9 @@ import {
   fetchMetadataStatus,
   fetchOcrResults,
   fetchOcrStatus,
+  fetchReport,
+  fetchReportStatus,
+  generateReport,
   processOcr,
   runAnomalyAnalysis,
   runForensics,
@@ -43,6 +50,8 @@ import {
   type MetadataStatusResponse,
   type OcrResult,
   type OcrStatus,
+  type ReportResponse,
+  type ReportStatusResponse,
   type RiskLevel,
   type SeverityLevel,
 } from "@/lib/api";
@@ -219,6 +228,10 @@ export default function DocumentDetailsPage() {
   const [authenticityResult, setAuthenticityResult] =
     useState<AuthenticityResult | null>(null);
   const [calculatingAuthenticity, setCalculatingAuthenticity] = useState(false);
+  const [reportStatus, setReportStatus] =
+    useState<ReportStatusResponse | null>(null);
+  const [reportResult, setReportResult] = useState<ReportResponse | null>(null);
+  const [generatingReport, setGeneratingReport] = useState(false);
 
   const loadMetadata = useCallback(async () => {
     const status = await fetchMetadataStatus(documentId);
@@ -268,6 +281,22 @@ export default function DocumentDetailsPage() {
     }
   }, [documentId]);
 
+  const loadReport = useCallback(async () => {
+    try {
+      const status = await fetchReportStatus(documentId);
+      setReportStatus(status);
+
+      if (status.status === "completed") {
+        const result = await fetchReport(documentId);
+        setReportResult(result);
+      } else {
+        setReportResult(null);
+      }
+    } catch {
+      // Non-fatal — report may not exist yet
+    }
+  }, [documentId]);
+
   const loadData = useCallback(async () => {
     try {
       const [doc, status] = await Promise.all([
@@ -288,6 +317,7 @@ export default function DocumentDetailsPage() {
       await loadForensics();
       await loadAnomalies();
       await loadAuthenticity();
+      await loadReport();
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Failed to load document"
@@ -326,6 +356,8 @@ export default function DocumentDetailsPage() {
         await loadAnomalies();
         if (cancelled) return;
         await loadAuthenticity();
+        if (cancelled) return;
+        await loadReport();
       } catch (error) {
         if (!cancelled) {
           toast.error(
@@ -346,6 +378,7 @@ export default function DocumentDetailsPage() {
     loadForensics,
     loadAnomalies,
     loadAuthenticity,
+    loadReport,
   ]);
 
   useEffect(() => {
@@ -467,6 +500,7 @@ export default function DocumentDetailsPage() {
           setAuthenticityResult(results);
           const doc = await fetchDocument(documentId);
           setDocument(doc);
+          await loadReport();
           toast.success("Authenticity assessment completed");
         } else if (status.status === "failed") {
           const doc = await fetchDocument(documentId);
@@ -481,7 +515,36 @@ export default function DocumentDetailsPage() {
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [authenticityStatus?.status, documentId]);
+  }, [authenticityStatus?.status, documentId, loadReport]);
+
+  // Poll while report is generating
+  useEffect(() => {
+    if (
+      !reportStatus ||
+      (reportStatus.status !== "generating" && reportStatus.status !== "pending")
+    )
+      return;
+
+    const interval = setInterval(async () => {
+      try {
+        const status = await fetchReportStatus(documentId);
+        setReportStatus(status);
+        if (status.status === "completed") {
+          const result = await fetchReport(documentId);
+          setReportResult(result);
+          const doc = await fetchDocument(documentId);
+          setDocument(doc);
+          toast.success("Verification report is ready!");
+        } else if (status.status === "failed") {
+          toast.error(status.error_message || "Report generation failed");
+        }
+      } catch {
+        // polling errors are non-fatal
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [reportStatus?.status, documentId]);
 
   const handleProcessOcr = async () => {
     setProcessing(true);
@@ -565,6 +628,23 @@ export default function DocumentDetailsPage() {
       );
     } finally {
       setCalculatingAuthenticity(false);
+    }
+  };
+
+  const handleGenerateReport = async () => {
+    setGeneratingReport(true);
+    try {
+      await generateReport(documentId);
+      toast.success("Report generation started — this may take a moment");
+      await loadReport();
+      const doc = await fetchDocument(documentId);
+      setDocument(doc);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to generate report"
+      );
+    } finally {
+      setGeneratingReport(false);
     }
   };
 
@@ -1398,6 +1478,190 @@ export default function DocumentDetailsPage() {
                   <MetadataViewer data={authenticityResult.findings_json} />
                 </div>
               </>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* ═══════════════════════════════════════════════════════════
+            VERIFICATION REPORT SECTION
+        ════════════════════════════════════════════════════════════ */}
+        <Card className="mt-6 border-border/50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <ClipboardList className="h-5 w-5 text-primary" />
+              Verification Report
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {/* ── Status row ─────────────────────────────────────────── */}
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">Status:</span>
+                {!reportStatus || reportStatus.status === "not_generated" ? (
+                  <Badge variant="secondary">Not Generated</Badge>
+                ) : reportStatus.status === "pending" ||
+                  reportStatus.status === "generating" ? (
+                  <Badge variant="warning" className="flex items-center gap-1">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Generating…
+                  </Badge>
+                ) : reportStatus.status === "completed" ? (
+                  <Badge variant="success" className="flex items-center gap-1">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Completed
+                  </Badge>
+                ) : (
+                  <Badge variant="destructive" className="flex items-center gap-1">
+                    <AlertTriangle className="h-3 w-3" />
+                    Failed
+                  </Badge>
+                )}
+              </div>
+
+              {/* Generate / Regenerate button */}
+              {authenticityStatusValue === "completed" &&
+                reportStatus?.status !== "generating" &&
+                reportStatus?.status !== "pending" && (
+                  <Button
+                    variant={
+                      reportStatus?.status === "completed"
+                        ? "outline"
+                        : "default"
+                    }
+                    onClick={handleGenerateReport}
+                    disabled={generatingReport}
+                    className="gap-2"
+                    id="generate-report-btn"
+                  >
+                    {generatingReport ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ClipboardList className="h-4 w-4" />
+                    )}
+                    {reportStatus?.status === "completed"
+                      ? "Regenerate Report"
+                      : "Generate Report"}
+                  </Button>
+                )}
+            </div>
+
+            {/* ── Completed report detail ─────────────────────────────── */}
+            {reportResult && reportStatus?.status === "completed" && (
+              <div className="space-y-4">
+                {/* Metadata row */}
+                <div className="grid gap-3 rounded-lg border border-border/40 bg-muted/20 p-4 sm:grid-cols-3">
+                  <div>
+                    <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Report ID
+                    </p>
+                    <p className="font-mono text-sm font-medium">
+                      {reportResult.report_id}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Generated
+                    </p>
+                    <p className="text-sm">
+                      {reportResult.completed_at
+                        ? new Date(reportResult.completed_at).toLocaleString()
+                        : new Date(reportResult.created_at).toLocaleString()}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Verdict
+                    </p>
+                    <p className="text-sm font-medium">
+                      {reportResult.report_json?.executive_summary?.verdict ??
+                        document?.verdict ??
+                        "—"}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Score preview */}
+                {reportResult.report_json?.executive_summary?.authenticity_score !=
+                  null && (
+                  <div className="flex items-center gap-4 rounded-lg border border-border/40 p-4">
+                    <div
+                      className={`text-4xl font-bold ${
+                        (reportResult.report_json.executive_summary
+                          .authenticity_score as number) >= 80
+                          ? "text-emerald-500"
+                          : (reportResult.report_json.executive_summary
+                                .authenticity_score as number) >= 50
+                            ? "text-amber-500"
+                            : "text-destructive"
+                      }`}
+                    >
+                      {Math.round(
+                        reportResult.report_json.executive_summary
+                          .authenticity_score as number
+                      )}
+                      <span className="text-xl font-normal text-muted-foreground">
+                        /100
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold">
+                        {reportResult.report_json.executive_summary
+                          .risk_level as string}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Authenticity Score
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Download button */}
+                {reportResult.pdf_url && (
+                  <Button
+                    asChild
+                    className="w-full gap-2 sm:w-auto"
+                    id="download-report-btn"
+                  >
+                    <a
+                      href={reportResult.pdf_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Download className="h-4 w-4" />
+                      Download PDF Report
+                    </a>
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {/* ── Generating placeholder ──────────────────────────────── */}
+            {(reportStatus?.status === "generating" ||
+              reportStatus?.status === "pending") && (
+              <div className="flex flex-col items-center gap-3 py-8 text-center">
+                <Loader2 className="h-10 w-10 animate-spin text-primary" />
+                <p className="text-sm font-medium">Building your report…</p>
+                <p className="text-xs text-muted-foreground">
+                  Collecting evidence, generating PDF — this usually takes 15–30
+                  seconds.
+                </p>
+              </div>
+            )}
+
+            {/* ── Empty / pre-generate state ──────────────────────────── */}
+            {(!reportStatus || reportStatus.status === "not_generated") &&
+              authenticityStatusValue !== "completed" && (
+                <p className="text-sm text-muted-foreground">
+                  Complete all analyses (OCR → Metadata → Forensics → Anomaly →
+                  Authenticity) to unlock report generation.
+                </p>
+              )}
+
+            {/* ── Failed state ────────────────────────────────────────── */}
+            {reportStatus?.status === "failed" && (
+              <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                {reportStatus.error_message || "Report generation failed. Please try again."}
+              </p>
             )}
           </CardContent>
         </Card>
