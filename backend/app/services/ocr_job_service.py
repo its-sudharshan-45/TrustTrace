@@ -115,7 +115,13 @@ def create_ocr_job(document_id: str, user_id: str) -> ProcessOcrResponse:
     return ProcessOcrResponse(job_id=job["id"], status=job["status"])
 
 
-def run_ocr_job(job_id: str, document_id: str, user_id: str) -> None:
+def run_ocr_job(
+    job_id: str,
+    document_id: str,
+    user_id: str,
+    *,
+    chain_downstream: bool = True,
+) -> None:
     try:
         supabase.table("ocr_jobs").update(
             {"status": "processing", "started_at": _now_iso()}
@@ -173,14 +179,16 @@ def run_ocr_job(job_id: str, document_id: str, user_id: str) -> None:
             "id", document_id
         ).eq("user_id", user_id).execute()
 
-        try:
-            from app.services.metadata_job_service import run_metadata_extraction
+        if chain_downstream:
+            try:
+                from app.services.metadata_job_service import run_metadata_extraction
 
-            run_metadata_extraction(document_id, user_id)
-        except Exception:
-            logger.exception(
-                "Metadata extraction after OCR failed for document %s", document_id
-            )
+                run_metadata_extraction(document_id, user_id)
+            except Exception:
+                logger.exception(
+                    "Metadata extraction after OCR failed for document %s",
+                    document_id,
+                )
 
     except DocumentDownloadError as exc:
         _fail_job(job_id, document_id, user_id, _friendly_error(str(exc)))
