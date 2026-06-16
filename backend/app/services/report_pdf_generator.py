@@ -522,11 +522,27 @@ def generate_pdf(report_json: dict) -> bytes:
         story.append(_kv_table(forensic_rows))
 
         # ELA image embed
-        ela_url = forensic.get("ela_image_url") or forensic.get("ela_image_path")
-        if ela_url:
+        ela_path = forensic.get("ela_image_path")
+        ela_url = forensic.get("ela_image_url")
+
+        img_data = None
+        if ela_path and not (ela_path.startswith("http://") or ela_path.startswith("https://")):
+            try:
+                from app.services.download_service import download_file
+                img_data = download_file(ela_path)
+            except Exception as e:
+                logger.warning("Could not download ELA image from storage path %s: %s", ela_path, e)
+
+        if not img_data and (ela_url or ela_path):
+            target_url = ela_url or ela_path
             try:
                 import urllib.request
-                img_data = urllib.request.urlopen(ela_url, timeout=8).read()
+                img_data = urllib.request.urlopen(target_url, timeout=8).read()
+            except Exception as e:
+                logger.warning("Could not download ELA image from URL %s: %s", target_url, e)
+
+        if img_data:
+            try:
                 img_buf = io.BytesIO(img_data)
                 from reportlab.platypus import Image as RLImage
                 max_img_w = W - 2 * margin
@@ -543,6 +559,8 @@ def generate_pdf(report_json: dict) -> bytes:
             except Exception as e:
                 logger.warning("Could not embed ELA image: %s", e)
                 story.append(Paragraph("(ELA heatmap image unavailable for embedding)", body_sty))
+        else:
+            story.append(Paragraph("(ELA heatmap image unavailable for embedding)", body_sty))
 
         # Suspicious regions table
         regions = forensic.get("suspicious_regions") or []
