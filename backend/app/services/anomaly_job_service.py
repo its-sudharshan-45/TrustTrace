@@ -124,7 +124,13 @@ def create_anomaly_job(
     return RunAnomalyAnalysisResponse(job_id=job["id"], status="processing")
 
 
-def run_anomaly_job(job_id: str, document_id: str, user_id: str) -> None:
+def run_anomaly_job(
+    job_id: str,
+    document_id: str,
+    user_id: str,
+    *,
+    chain_downstream: bool = True,
+) -> None:
     try:
         document = _get_owned_document(document_id, user_id)
 
@@ -161,15 +167,18 @@ def run_anomaly_job(job_id: str, document_id: str, user_id: str) -> None:
             }
         ).eq("id", job_id).execute()
 
-        try:
-            from app.services.authenticity_job_service import trigger_authenticity_calculation
+        if chain_downstream:
+            try:
+                from app.services.authenticity_job_service import (
+                    trigger_authenticity_calculation,
+                )
 
-            trigger_authenticity_calculation(document_id, user_id)
-        except Exception:
-            logger.exception(
-                "Authenticity calculation after anomaly failed for document %s",
-                document_id,
-            )
+                trigger_authenticity_calculation(document_id, user_id)
+            except Exception:
+                logger.exception(
+                    "Authenticity calculation after anomaly failed for document %s",
+                    document_id,
+                )
 
     except AnomalyDataError as exc:
         _fail_job(job_id, _friendly_anomaly_error(str(exc)))
