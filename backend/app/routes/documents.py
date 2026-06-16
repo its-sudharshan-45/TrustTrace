@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, UploadFile, status
 
 from app.dependencies import get_current_user
 from app.schemas.document import DocumentListResponse, DocumentResponse
@@ -29,6 +29,17 @@ from app.schemas.report_api import (
     GenerateReportResponse,
     ReportResponse,
     ReportStatusResponse,
+)
+from app.schemas.analysis_api import (
+    AnalysisStatusResponse,
+    StartAnalysisResponse,
+    VerificationResultResponse,
+)
+from app.services.analysis_pipeline import (
+    create_analysis_job,
+    get_analysis_status,
+    get_verification_result,
+    run_analysis_pipeline,
 )
 from app.services.document_service import (
     delete_document,
@@ -264,6 +275,50 @@ def get_document_report(
     user_id: Annotated[str, Depends(get_current_user)],
 ) -> ReportResponse:
     return get_report(document_id, user_id)
+
+
+@router.post(
+    "/{document_id}/analyze",
+    response_model=StartAnalysisResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def analyze_document(
+    document_id: str,
+    background_tasks: BackgroundTasks,
+    user_id: Annotated[str, Depends(get_current_user)],
+    force_reanalysis: bool = Query(False, alias="force_reanalysis"),
+) -> StartAnalysisResponse:
+    job = create_analysis_job(document_id, user_id, force_reanalysis=force_reanalysis)
+    background_tasks.add_task(
+        run_analysis_pipeline,
+        job.job_id,
+        document_id,
+        user_id,
+        force_reanalysis=force_reanalysis,
+    )
+    return job
+
+
+@router.get(
+    "/{document_id}/analysis-status",
+    response_model=AnalysisStatusResponse,
+)
+def get_document_analysis_status(
+    document_id: str,
+    user_id: Annotated[str, Depends(get_current_user)],
+) -> AnalysisStatusResponse:
+    return get_analysis_status(document_id, user_id)
+
+
+@router.get(
+    "/{document_id}/verification-result",
+    response_model=VerificationResultResponse,
+)
+def get_document_verification_result(
+    document_id: str,
+    user_id: Annotated[str, Depends(get_current_user)],
+) -> VerificationResultResponse:
+    return get_verification_result(document_id, user_id)
 
 
 @router.get("/{document_id}", response_model=DocumentResponse)
