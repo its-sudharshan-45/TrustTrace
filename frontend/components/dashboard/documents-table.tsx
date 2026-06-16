@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Download, ExternalLink, Eye, FileText, Loader2, ScanText, Trash2 } from "lucide-react";
+import { Download, ExternalLink, Eye, Loader2, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  analyzeDocument,
   deleteDocument,
-  processOcr,
   type Document,
   type AnomalyStatus,
   type ForensicsStatus,
@@ -147,14 +147,6 @@ const reportStatusVariant: Record<
   failed: "destructive",
 };
 
-const reportStatusLabel: Record<ReportStatus, string> = {
-  not_generated: "Not Generated",
-  pending: "Pending",
-  generating: "Generating...",
-  completed: "Ready",
-  failed: "Failed",
-};
-
 function scoreColor(score: number | null | undefined): string {
   if (score == null) return "text-muted-foreground";
   if (score >= 80) return "text-emerald-600 dark:text-emerald-400";
@@ -165,7 +157,7 @@ function scoreColor(score: number | null | undefined): string {
 export function DocumentsTable({ documents, onRefresh }: DocumentsTableProps) {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [processingId, setProcessingId] = useState<string | null>(null);
+  const [analyzingId, setAnalyzingId] = useState<string | null>(null);
 
   const handleDelete = async () => {
     if (!deleteId) return;
@@ -182,18 +174,18 @@ export function DocumentsTable({ documents, onRefresh }: DocumentsTableProps) {
     }
   };
 
-  const handleProcessOcr = async (docId: string) => {
-    setProcessingId(docId);
+  const handleAnalyze = async (docId: string, force = false) => {
+    setAnalyzingId(docId);
     try {
-      await processOcr(docId);
-      toast.success("OCR processing started");
+      await analyzeDocument(docId, force);
+      toast.success("Analysis started");
       onRefresh();
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to start OCR"
+        error instanceof Error ? error.message : "Failed to start analysis"
       );
     } finally {
-      setProcessingId(null);
+      setAnalyzingId(null);
     }
   };
 
@@ -263,13 +255,13 @@ export function DocumentsTable({ documents, onRefresh }: DocumentsTableProps) {
                   <Badge
                     variant={
                       metadataStatusVariant[
-                        doc.metadata_status ?? "not_extracted"
+                      doc.metadata_status ?? "not_extracted"
                       ]
                     }
                   >
                     {
                       metadataStatusLabel[
-                        doc.metadata_status ?? "not_extracted"
+                      doc.metadata_status ?? "not_extracted"
                       ]
                     }
                   </Badge>
@@ -278,13 +270,13 @@ export function DocumentsTable({ documents, onRefresh }: DocumentsTableProps) {
                   <Badge
                     variant={
                       forensicsStatusVariant[
-                        doc.forensics_status ?? "not_run"
+                      doc.forensics_status ?? "not_run"
                       ]
                     }
                   >
                     {
                       forensicsStatusLabel[
-                        doc.forensics_status ?? "not_run"
+                      doc.forensics_status ?? "not_run"
                       ]
                     }
                   </Badge>
@@ -373,21 +365,49 @@ export function DocumentsTable({ documents, onRefresh }: DocumentsTableProps) {
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1">
-                    {(doc.status === "uploaded" || doc.status === "failed") && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="Process OCR"
-                        disabled={processingId === doc.id}
-                        onClick={() => handleProcessOcr(doc.id)}
-                      >
-                        {processingId === doc.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <ScanText className="h-4 w-4" />
-                        )}
-                      </Button>
-                    )}
+                    {(() => {
+                      const analysisStatus = doc.analysis_status ?? "not_started";
+                      const isAnalyzing =
+                        analysisStatus === "processing" ||
+                        analysisStatus === "pending" ||
+                        analyzingId === doc.id;
+
+                      if (isAnalyzing) {
+                        return (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled
+                            className="gap-1.5 text-xs"
+                          >
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            {doc.analysis_stage_label ?? "Analyzing..."}
+                          </Button>
+                        );
+                      }
+
+                      return (
+                        <Button
+                          variant="default"
+                          size="sm"
+                          className="gap-1.5 text-xs"
+                          disabled={analyzingId === doc.id}
+                          onClick={() =>
+                            handleAnalyze(
+                              doc.id,
+                              analysisStatus === "completed"
+                            )
+                          }
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          {analysisStatus === "failed"
+                            ? "Retry"
+                            : analysisStatus === "completed"
+                              ? "Re-analyze"
+                              : "Analyze"}
+                        </Button>
+                      );
+                    })()}
                     <Button variant="ghost" size="icon" asChild title="Details">
                       <Link href={`/documents/${doc.id}`}>
                         <Eye className="h-4 w-4" />
