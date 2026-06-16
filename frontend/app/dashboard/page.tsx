@@ -74,13 +74,9 @@ export default function DashboardPage() {
 
   const hasProcessing = data?.documents.some(
     (d) =>
-      d.status === "processing" ||
-      d.metadata_status === "processing" ||
-      d.forensics_status === "processing" ||
-      d.anomaly_status === "processing" ||
-      d.authenticity_status === "processing" ||
-      d.report_status === "generating" ||
-      d.report_status === "pending"
+      d.analysis_status === "processing" ||
+      d.analysis_status === "pending" ||
+      d.status === "processing"
   );
 
   useEffect(() => {
