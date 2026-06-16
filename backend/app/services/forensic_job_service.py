@@ -118,7 +118,13 @@ def create_forensic_job(document_id: str, user_id: str) -> RunForensicsResponse:
     return RunForensicsResponse(job_id=job["id"], status="processing")
 
 
-def run_forensic_job(job_id: str, document_id: str, user_id: str) -> None:
+def run_forensic_job(
+    job_id: str,
+    document_id: str,
+    user_id: str,
+    *,
+    chain_downstream: bool = True,
+) -> None:
     try:
         supabase.table("forensic_jobs").update(
             {"status": "processing", "started_at": _now_iso(), "progress": 5}
@@ -180,14 +186,16 @@ def run_forensic_job(job_id: str, document_id: str, user_id: str) -> None:
             }
         ).eq("id", job_id).execute()
 
-        try:
-            from app.services.anomaly_job_service import trigger_anomaly_analysis
+        if chain_downstream:
+            try:
+                from app.services.anomaly_job_service import trigger_anomaly_analysis
 
-            trigger_anomaly_analysis(document_id, user_id)
-        except Exception:
-            logger.exception(
-                "Anomaly analysis after forensics failed for document %s", document_id
-            )
+                trigger_anomaly_analysis(document_id, user_id)
+            except Exception:
+                logger.exception(
+                    "Anomaly analysis after forensics failed for document %s",
+                    document_id,
+                )
 
     except DocumentDownloadError as exc:
         _fail_job(job_id, document_id, _friendly_forensic_error(str(exc)))
