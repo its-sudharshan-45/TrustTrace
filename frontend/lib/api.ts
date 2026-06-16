@@ -37,6 +37,12 @@ export type RiskLevel =
   | "High Risk"
   | "Critical Risk";
 export type SeverityLevel = "low" | "medium" | "high" | "critical";
+export type AnalysisJobStatus =
+  | "not_started"
+  | "pending"
+  | "processing"
+  | "completed"
+  | "failed";
 
 export interface Document {
   id: string;
@@ -63,6 +69,9 @@ export interface Document {
   report_status?: ReportStatus | null;
   report_id?: string | null;
   pdf_url?: string | null;
+  analysis_status?: AnalysisJobStatus | null;
+  analysis_progress?: number | null;
+  analysis_stage_label?: string | null;
 }
 
 export interface OcrStatus {
@@ -613,6 +622,111 @@ export async function fetchReport(
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: "Request failed" }));
     throw new Error(error.detail || "Failed to fetch report");
+  }
+
+  return res.json();
+}
+
+export interface StartAnalysisResponse {
+  job_id: string;
+  status: AnalysisJobStatus;
+  message: string;
+}
+
+export interface AnalysisStatusResponse {
+  job_id: string | null;
+  status: AnalysisJobStatus;
+  current_stage: string | null;
+  current_stage_label: string | null;
+  progress_percentage: number;
+  estimated_completion_seconds: number | null;
+  error_message: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface VerificationResult {
+  authenticity_score: number | null;
+  risk_level: RiskLevel | null;
+  verdict: string | null;
+  ocr: {
+    confidence: number | null;
+    pages_analyzed: number;
+    word_count: number;
+  };
+  metadata: {
+    metadata_type: string | null;
+    key_findings: string[];
+    has_suspicious_fields: boolean;
+  };
+  forensics: {
+    ela_score: number | null;
+    suspicious_region_count: number;
+    overall_risk: string | null;
+  };
+  anomalies: {
+    anomaly_count: number;
+    severity_level: SeverityLevel | null;
+    top_findings: string[];
+  };
+  report: {
+    report_id: string | null;
+    generated_at: string | null;
+    pdf_url: string | null;
+    status: string;
+  };
+  analysis_completed_at: string | null;
+  report_json: Record<string, unknown> | null;
+}
+
+export async function analyzeDocument(
+  documentId: string,
+  forceReanalysis = false
+): Promise<StartAnalysisResponse> {
+  const headers = await getAuthHeaders();
+  const query = forceReanalysis ? "?force_reanalysis=true" : "";
+  const res = await fetchWithTimeout(
+    `${API_URL}/documents/${documentId}/analyze${query}`,
+    { method: "POST", headers }
+  );
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: "Request failed" }));
+    throw new Error(error.detail || "Failed to start analysis");
+  }
+
+  return res.json();
+}
+
+export async function fetchAnalysisStatus(
+  documentId: string
+): Promise<AnalysisStatusResponse> {
+  const headers = await getAuthHeaders();
+  const res = await fetchWithTimeout(
+    `${API_URL}/documents/${documentId}/analysis-status`,
+    { headers }
+  );
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: "Request failed" }));
+    throw new Error(error.detail || "Failed to fetch analysis status");
+  }
+
+  return res.json();
+}
+
+export async function fetchVerificationResult(
+  documentId: string
+): Promise<VerificationResult> {
+  const headers = await getAuthHeaders();
+  const res = await fetchWithTimeout(
+    `${API_URL}/documents/${documentId}/verification-result`,
+    { headers }
+  );
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: "Request failed" }));
+    throw new Error(error.detail || "Failed to fetch verification result");
   }
 
   return res.json();
