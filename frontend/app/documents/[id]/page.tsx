@@ -20,8 +20,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  calculateAuthenticity,
-  extractMetadata,
   fetchAnomalies,
   fetchAnomalyStatus,
   fetchAuthenticity,
@@ -35,10 +33,6 @@ import {
   fetchOcrStatus,
   fetchReport,
   fetchReportStatus,
-  generateReport,
-  processOcr,
-  runAnomalyAnalysis,
-  runForensics,
   type AnomalyResult,
   type AnomalyStatusResponse,
   type AuthenticityResult,
@@ -55,6 +49,7 @@ import {
   type RiskLevel,
   type SeverityLevel,
 } from "@/lib/api";
+import { AnalysisPanel } from "@/components/documents/analysis-panel";
 import { Navbar } from "@/components/layout/navbar";
 import { ElaPreview } from "@/components/documents/ela-preview";
 import { MetadataViewer } from "@/components/documents/metadata-viewer";
@@ -214,24 +209,18 @@ export default function DocumentDetailsPage() {
   const [forensicsResult, setForensicsResult] =
     useState<ForensicsResult | null>(null);
   const [loading, setLoading] = useState(true);
-  const [processing, setProcessing] = useState(false);
-  const [extractingMetadata, setExtractingMetadata] = useState(false);
-  const [runningForensics, setRunningForensics] = useState(false);
   const [anomalyStatus, setAnomalyStatus] =
     useState<AnomalyStatusResponse | null>(null);
   const [anomalyResult, setAnomalyResult] = useState<AnomalyResult | null>(
     null
   );
-  const [runningAnomaly, setRunningAnomaly] = useState(false);
   const [authenticityStatus, setAuthenticityStatus] =
     useState<AuthenticityStatusResponse | null>(null);
   const [authenticityResult, setAuthenticityResult] =
     useState<AuthenticityResult | null>(null);
-  const [calculatingAuthenticity, setCalculatingAuthenticity] = useState(false);
   const [reportStatus, setReportStatus] =
     useState<ReportStatusResponse | null>(null);
   const [reportResult, setReportResult] = useState<ReportResponse | null>(null);
-  const [generatingReport, setGeneratingReport] = useState(false);
 
   const loadMetadata = useCallback(async () => {
     const status = await fetchMetadataStatus(documentId);
@@ -546,108 +535,6 @@ export default function DocumentDetailsPage() {
     return () => clearInterval(interval);
   }, [reportStatus?.status, documentId]);
 
-  const handleProcessOcr = async () => {
-    setProcessing(true);
-    try {
-      await processOcr(documentId);
-      toast.success("OCR processing started");
-      await loadData();
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to start OCR"
-      );
-    } finally {
-      setProcessing(false);
-    }
-  };
-
-  const handleExtractMetadata = async () => {
-    setExtractingMetadata(true);
-    try {
-      await extractMetadata(documentId);
-      toast.success("Metadata extraction started");
-      await loadMetadata();
-      const doc = await fetchDocument(documentId);
-      setDocument(doc);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to extract metadata"
-      );
-    } finally {
-      setExtractingMetadata(false);
-    }
-  };
-
-  const handleRunForensics = async () => {
-    setRunningForensics(true);
-    try {
-      await runForensics(documentId);
-      toast.success("Forensic analysis started");
-      await loadForensics();
-      const doc = await fetchDocument(documentId);
-      setDocument(doc);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to start forensics"
-      );
-    } finally {
-      setRunningForensics(false);
-    }
-  };
-
-  const handleRunAnomaly = async () => {
-    setRunningAnomaly(true);
-    try {
-      await runAnomalyAnalysis(documentId);
-      toast.success("Anomaly analysis started");
-      await loadAnomalies();
-      const doc = await fetchDocument(documentId);
-      setDocument(doc);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to start anomaly analysis"
-      );
-    } finally {
-      setRunningAnomaly(false);
-    }
-  };
-
-  const handleCalculateAuthenticity = async () => {
-    setCalculatingAuthenticity(true);
-    try {
-      await calculateAuthenticity(documentId);
-      toast.success("Authenticity calculation started");
-      await loadAuthenticity();
-      const doc = await fetchDocument(documentId);
-      setDocument(doc);
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Failed to calculate authenticity"
-      );
-    } finally {
-      setCalculatingAuthenticity(false);
-    }
-  };
-
-  const handleGenerateReport = async () => {
-    setGeneratingReport(true);
-    try {
-      await generateReport(documentId);
-      toast.success("Report generation started — this may take a moment");
-      await loadReport();
-      const doc = await fetchDocument(documentId);
-      setDocument(doc);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to generate report"
-      );
-    } finally {
-      setGeneratingReport(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="flex min-h-screen flex-col">
@@ -678,28 +565,15 @@ export default function DocumentDetailsPage() {
     );
   }
 
-  const showProcessButton =
-    document.status === "uploaded" || document.status === "failed";
-  const isProcessing = document.status === "processing";
   const metaStatus = document.metadata_status ?? "not_extracted";
-  const showExtractMetadataButton =
-    metaStatus === "not_extracted" || metaStatus === "failed";
-  const isMetadataProcessing = metaStatus === "processing";
   const forensicsStatusValue = document.forensics_status ?? "not_run";
-  const showForensicsButton =
-    forensicsStatusValue === "not_run" || forensicsStatusValue === "failed";
-  const isForensicsProcessing = forensicsStatusValue === "processing";
   const anomalyStatusValue = document.anomaly_status ?? "not_run";
-  const showAnomalyButton =
-    (anomalyStatusValue === "not_run" || anomalyStatusValue === "failed") &&
-    forensicsStatusValue === "completed";
-  const isAnomalyProcessing = anomalyStatusValue === "processing";
   const authenticityStatusValue =
     document.authenticity_status ?? "not_calculated";
-  const showAuthenticityButton =
-    (authenticityStatusValue === "not_calculated" ||
-      authenticityStatusValue === "failed") &&
-    anomalyStatusValue === "completed";
+  const isOcrProcessing = document.status === "processing";
+  const isMetadataProcessing = metaStatus === "processing";
+  const isForensicsProcessing = forensicsStatusValue === "processing";
+  const isAnomalyProcessing = anomalyStatusValue === "processing";
   const isAuthenticityProcessing = authenticityStatusValue === "processing";
 
   const general = metadataResult?.general ?? {};
@@ -727,75 +601,6 @@ export default function DocumentDetailsPage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {showProcessButton && (
-              <Button
-                onClick={handleProcessOcr}
-                disabled={processing || isProcessing}
-              >
-                {processing || isProcessing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <ScanText className="h-4 w-4" />
-                )}
-                Process OCR
-              </Button>
-            )}
-            {showExtractMetadataButton && (
-              <Button
-                variant="secondary"
-                onClick={handleExtractMetadata}
-                disabled={extractingMetadata || isMetadataProcessing}
-              >
-                {extractingMetadata || isMetadataProcessing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <FileSearch className="h-4 w-4" />
-                )}
-                Extract Metadata
-              </Button>
-            )}
-            {showForensicsButton && (
-              <Button
-                variant="secondary"
-                onClick={handleRunForensics}
-                disabled={runningForensics || isForensicsProcessing}
-              >
-                {runningForensics || isForensicsProcessing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Fingerprint className="h-4 w-4" />
-                )}
-                Run Forensic Analysis
-              </Button>
-            )}
-            {showAnomalyButton && (
-              <Button
-                variant="secondary"
-                onClick={handleRunAnomaly}
-                disabled={runningAnomaly || isAnomalyProcessing}
-              >
-                {runningAnomaly || isAnomalyProcessing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <ShieldAlert className="h-4 w-4" />
-                )}
-                Run Anomaly Analysis
-              </Button>
-            )}
-            {showAuthenticityButton && (
-              <Button
-                variant="secondary"
-                onClick={handleCalculateAuthenticity}
-                disabled={calculatingAuthenticity || isAuthenticityProcessing}
-              >
-                {calculatingAuthenticity || isAuthenticityProcessing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <ShieldCheck className="h-4 w-4" />
-                )}
-                Calculate Authenticity
-              </Button>
-            )}
             {document.storage_url && (
               <Button variant="outline" asChild>
                 <a
@@ -809,6 +614,14 @@ export default function DocumentDetailsPage() {
               </Button>
             )}
           </div>
+        </div>
+
+        <div className="mb-8">
+          <AnalysisPanel
+            documentId={documentId}
+            document={document}
+            onComplete={loadData}
+          />
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
@@ -850,7 +663,7 @@ export default function DocumentDetailsPage() {
                   {document.status}
                 </Badge>
               </div>
-              {isProcessing && ocrStatus && (
+              {isOcrProcessing && ocrStatus && (
                 <div className="space-y-2">
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Progress</span>
@@ -1517,35 +1330,9 @@ export default function DocumentDetailsPage() {
                   </Badge>
                 )}
               </div>
-
-              {/* Generate / Regenerate button */}
-              {authenticityStatusValue === "completed" &&
-                reportStatus?.status !== "generating" &&
-                reportStatus?.status !== "pending" && (
-                  <Button
-                    variant={
-                      reportStatus?.status === "completed"
-                        ? "outline"
-                        : "default"
-                    }
-                    onClick={handleGenerateReport}
-                    disabled={generatingReport}
-                    className="gap-2"
-                    id="generate-report-btn"
-                  >
-                    {generatingReport ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <ClipboardList className="h-4 w-4" />
-                    )}
-                    {reportStatus?.status === "completed"
-                      ? "Regenerate Report"
-                      : "Generate Report"}
-                  </Button>
-                )}
             </div>
 
-            {/* ── Completed report detail ─────────────────────────────── */}
+            {/* Completed report detail (read-only; generated by analysis pipeline) */}
             {reportResult && reportStatus?.status === "completed" && (
               <div className="space-y-4">
                 {/* Metadata row */}
