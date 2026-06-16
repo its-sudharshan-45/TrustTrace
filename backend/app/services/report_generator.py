@@ -65,14 +65,36 @@ def _load_ocr(document_id: str) -> dict | None:
     if not job or job["status"] != "completed":
         return None
 
-    result_res = (
-        supabase.table("ocr_results")
-        .select("*")
+    pages_res = (
+        supabase.table("ocr_pages")
+        .select("extracted_text, confidence_score, word_count")
         .eq("job_id", job["id"])
-        .maybe_single()
+        .order("page_number")
         .execute()
     )
-    return result_res.data if result_res else None
+    pages = pages_res.data or []
+    if not pages:
+        return None
+
+    extracted_text = "\n\n".join(
+        p["extracted_text"] for p in pages if p.get("extracted_text")
+    )
+    confidences = [
+        float(p["confidence_score"])
+        for p in pages
+        if p.get("confidence_score") is not None
+    ]
+    word_count = sum(p.get("word_count", 0) for p in pages)
+    avg_confidence = sum(confidences) / len(confidences) if confidences else 0.0
+
+    return {
+        "extracted_text": extracted_text,
+        "confidence_score": avg_confidence,
+        "page_count": len(pages),
+        "character_count": len(extracted_text),
+        "word_count": word_count,
+        "completed_at": job.get("completed_at"),
+    }
 
 
 def _load_metadata(document_id: str) -> dict | None:
@@ -258,9 +280,24 @@ def _build_forensics_section(forensics: dict | None) -> dict:
             "suspicious_region_count": None,
             "suspicious_regions": [],
             "ela_image_path": None,
+            "ela_image_url": None,
         }
     forensic_json = forensics.get("forensic_json") or {}
     regions = forensic_json.get("suspicious_regions") or []
+    ela_image_path = forensic_json.get("ela_image_path")
+
+    ela_image_url = None
+    if ela_image_path:
+        if not (ela_image_path.startswith("http://") or ela_image_path.startswith("https://")):
+            try:
+                from app.services.storage_service import create_signed_url
+                ela_image_url = create_signed_url(ela_image_path, expires_in=604800)
+            except Exception as e:
+                logger.error("Failed to generate signed URL for ELA image path %s: %s", ela_image_path, e)
+                ela_image_url = None
+        else:
+            ela_image_url = ela_image_path
+
     return {
         "status": "completed",
         "ela_score": _safe_float(forensics.get("ela_score")),
@@ -269,8 +306,8 @@ def _build_forensics_section(forensics: dict | None) -> dict:
         "quality_score": _safe_float(forensics.get("quality_score")),
         "suspicious_region_count": forensics.get("suspicious_region_count", 0),
         "suspicious_regions": regions[:10],  # cap for report
-        "ela_image_path": forensics.get("ela_image_path"),
-        "ela_image_url": forensics.get("ela_image_url"),
+        "ela_image_path": ela_image_path,
+        "ela_image_url": ela_image_url,
         "completed_at": str(forensics.get("completed_at", "")),
     }
 
